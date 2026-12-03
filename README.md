@@ -37,3 +37,8 @@ A mobile campus-essentials browsing app built with **React Native**, **Expo**, *
 - Moved `index.tsx` and `explore.tsx` into `src/app/(tabs)/` with `src/app/(tabs)/_layout.tsx` preserving the `Home` and `Explore` native tabs.
 - Created the dynamic route `src/app/category/[id].tsx` using `useLocalSearchParams`, `categories.find()`, dynamic `Stack.Screen` title (`category?.name ?? 'Category'`), `"Products coming next"` placeholder, and `"Category not found"` fallback for unknown IDs.
 - Updated `HomeScreen` to navigate with `useRouter().push({ pathname: '/category/[id]', params: { id: category.id } })`.
+
+### Assignment 4 — Product Data and Reusable Cards (`assignment-4`)
+- Added `src/data/products.ts` exporting the `Product` type and 8 campus products (2 per category) linked via `categoryId`.
+- Built the reusable `src/components/ProductCard.tsx` component displaying product image, 2-line name, pack quantity, `₹` price, and an `ADD` `Pressable`.
+- Updated `src/app/category/[id].tsx` to filter `products` by `categoryId`, render `ProductCard`s inside a `ScrollView` with `.map()`, and display a product-specific `Alert` on `ADD` while preserving the `"Category not found"` fallback.
