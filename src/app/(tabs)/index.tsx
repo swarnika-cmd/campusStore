@@ -1,6 +1,6 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,13 +15,14 @@ import { BottomTabInset } from '@/constants/theme';
 import { categories, type Category } from '@/data/categories';
 
 export default function HomeScreen() {
+  const router = useRouter();
   const [searchQuery, setSearchQuery] = useState('');
 
   const handleCategoryPress = (category: Category) => {
-    Alert.alert(
-      category.name,
-      `Selected "${category.name}". Category navigation comes in Assignment 3!`
-    );
+    router.push({
+      pathname: '/category/[id]',
+      params: { id: category.id },
+    });
   };
 
   return (
@@ -92,7 +93,7 @@ export default function HomeScreen() {
           <Text style={styles.sectionTitle}>Shop by Category</Text>
           <Text style={styles.sectionBody}>
             Browse everyday college supplies curated for lecture halls, study
-            sessions, and dorm life. Tap any category below to preview it.
+            sessions, and dorm life. Tap any category below to open it.
           </Text>
 
           <View style={styles.categoryGrid}>

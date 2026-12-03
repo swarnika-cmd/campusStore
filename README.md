@@ -31,3 +31,9 @@ A mobile campus-essentials browsing app built with **React Native**, **Expo**, *
 - Added `src/data/categories.ts` exporting the `Category` type and 4 original campus categories.
 - Created the reusable `src/components/CategoryCard.tsx` component with typed props (`category`, `onPress`), `Pressable`, square `Image`, and accessible labels.
 - Rendered the category grid on Home using `categories.map()` with `flexWrap: 'wrap'` and an `Alert.alert` callback on press.
+
+### Assignment 3 — Category Navigation (`assignment-3`)
+- Added a root `Stack` navigator in `src/app/_layout.tsx` wrapping the `(tabs)` group (`headerShown: false` on `(tabs)`).
+- Moved `index.tsx` and `explore.tsx` into `src/app/(tabs)/` with `src/app/(tabs)/_layout.tsx` preserving the `Home` and `Explore` native tabs.
+- Created the dynamic route `src/app/category/[id].tsx` using `useLocalSearchParams`, `categories.find()`, dynamic `Stack.Screen` title (`category?.name ?? 'Category'`), `"Products coming next"` placeholder, and `"Category not found"` fallback for unknown IDs.
+- Updated `HomeScreen` to navigate with `useRouter().push({ pathname: '/category/[id]', params: { id: category.id } })`.
