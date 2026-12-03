@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, FlatList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ProductCard } from '@/components/ProductCard';
@@ -35,22 +35,35 @@ export default function CategoryScreen() {
           </View>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.scrollContent}>
-          <View style={styles.headerBlock}>
-            <Text style={styles.title}>{category.name}</Text>
-            <Text style={styles.countText}>
-              {categoryProducts.length} campus essentials available
-            </Text>
-          </View>
-
-          <View style={styles.grid}>
-            {categoryProducts.map((product) => (
-              <View key={product.id} style={styles.cardWrapper}>
-                <ProductCard product={product} onAdd={handleAddProduct} />
-              </View>
-            ))}
-          </View>
-        </ScrollView>
+        <FlatList
+          data={categoryProducts}
+          keyExtractor={(item) => item.id}
+          numColumns={2}
+          contentContainerStyle={styles.listContent}
+          columnWrapperStyle={styles.columnWrapper}
+          ListHeaderComponent={
+            <View style={styles.headerBlock}>
+              <Text style={styles.title}>{category.name}</Text>
+              <Text style={styles.countText}>
+                {categoryProducts.length} campus essentials available
+              </Text>
+            </View>
+          }
+          ListEmptyComponent={
+            <View style={styles.emptyCard}>
+              <Text style={styles.emptyTitle}>No products available yet</Text>
+              <Text style={styles.bodyText}>
+                This category is valid, but there are currently zero items
+                listed under {category.name}. Check back soon!
+              </Text>
+            </View>
+          }
+          renderItem={({ item }) => (
+            <View style={styles.cardWrapper}>
+              <ProductCard product={item} onAdd={handleAddProduct} />
+            </View>
+          )}
+        />
       )}
     </SafeAreaView>
   );
@@ -82,13 +95,13 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     color: '#475569',
   },
-  scrollContent: {
+  listContent: {
     padding: 16,
     paddingBottom: 28,
-    gap: 14,
   },
   headerBlock: {
     gap: 4,
+    marginBottom: 14,
   },
   title: {
     fontSize: 22,
@@ -99,13 +112,25 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#475569',
   },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  columnWrapper: {
     justifyContent: 'space-between',
+    marginBottom: 12,
   },
   cardWrapper: {
-    width: '48%',
-    marginBottom: 12,
+    flex: 1,
+    maxWidth: '48.5%',
+  },
+  emptyCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 8,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#0F172A',
   },
 });

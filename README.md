@@ -42,3 +42,45 @@ A mobile campus-essentials browsing app built with **React Native**, **Expo**, *
 - Added `src/data/products.ts` exporting the `Product` type and 8 campus products (2 per category) linked via `categoryId`.
 - Built the reusable `src/components/ProductCard.tsx` component displaying product image, 2-line name, pack quantity, `₹` price, and an `ADD` `Pressable`.
 - Updated `src/app/category/[id].tsx` to filter `products` by `categoryId`, render `ProductCard`s inside a `ScrollView` with `.map()`, and display a product-specific `Alert` on `ADD` while preserving the `"Category not found"` fallback.
+
+### Assignment 5 — Complete CampusStore Browsing Experience (`assignment-5`)
+- Refactored `src/app/category/[id].tsx` from `ScrollView + .map()` to a 2-column `FlatList` (`numColumns={2}`, `keyExtractor`, `columnWrapperStyle`, `ListHeaderComponent`, `ListEmptyComponent`).
+- Kept distinct handling for an invalid category route (`/category/999` → `"Category not found"`) versus a valid category with 0 items (`ListEmptyComponent`).
+
+## Architecture & Documentation
+
+### Navigation Flow
+1. Root `Stack` (`src/app/_layout.tsx`) wraps `(tabs)` (`headerShown: false`).
+2. `(tabs)/_layout.tsx` renders `Home` (`src/app/(tabs)/index.tsx`) and `Explore` (`src/app/(tabs)/explore.tsx`).
+3. Tapping a `CategoryCard` on Home calls `router.push({ pathname: '/category/[id]', params: { id: category.id } })`.
+4. `src/app/category/[id].tsx` looks up the category (`categories.find`), filters `products` by `categoryId`, and renders a 2-column `FlatList` of `ProductCard`s.
+
+### Folder Tree
+```text
+src/
+  app/
+    _layout.tsx
+    (tabs)/
+      _layout.tsx
+      index.tsx
+      explore.tsx
+    category/
+      [id].tsx
+  components/
+    CategoryCard.tsx
+    ProductCard.tsx
+  data/
+    categories.ts
+    products.ts
+```
+
+### TypeScript Models
+- `Category`: `{ id: string; name: string; image: string }`
+- `Product`: `{ id: string; categoryId: string; name: string; price: number; quantity: string; image: string }`
+
+### Test Scenarios Verified
+- Home header, controlled search preview + clear button, and 2-column category grid.
+- Tab switching between `Home` and `Explore`.
+- All 4 categories open `/category/<id>` with matching header titles and filtered 2-column `ProductCard`s.
+- `ADD` triggers a product-specific `Alert` with no cart state.
+- Valid empty category displays `ListEmptyComponent`; unknown `/category/999` displays `"Category not found"`.
