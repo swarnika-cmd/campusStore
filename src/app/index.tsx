@@ -1,9 +1,29 @@
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CategoryCard } from '@/components/CategoryCard';
 import { BottomTabInset } from '@/constants/theme';
+import { categories, type Category } from '@/data/categories';
 
 export default function HomeScreen() {
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const handleCategoryPress = (category: Category) => {
+    Alert.alert(
+      category.name,
+      `Selected "${category.name}". Category navigation comes in Assignment 3!`
+    );
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       {/* Header: brand identity, campus badge, tagline, and location */}
@@ -31,33 +51,62 @@ export default function HomeScreen() {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Search area (uncontrolled in Assignment 1) */}
+        {/* Controlled search area */}
         <View style={styles.searchSection}>
           <Text style={styles.searchLabel}>Find campus essentials</Text>
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search notebooks, snacks, bottles, desk gear..."
-            placeholderTextColor="#64748B"
-            returnKeyType="search"
-          />
+
+          <View style={styles.searchInputRow}>
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search notebooks, snacks, bottles, desk gear..."
+              placeholderTextColor="#64748B"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              returnKeyType="search"
+            />
+
+            {searchQuery.length > 0 && (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.clearButton,
+                  pressed && styles.clearButtonPressed,
+                ]}
+                onPress={() => setSearchQuery('')}
+                accessibilityRole="button"
+                accessibilityLabel="Clear search text"
+              >
+                <Text style={styles.clearButtonText}>✕</Text>
+              </Pressable>
+            )}
+          </View>
+
+          {searchQuery.trim().length > 0 && (
+            <Text style={styles.searchPreview}>
+              Searching for: {searchQuery}
+            </Text>
+          )}
         </View>
 
-        {/* Shop by Category introductory section */}
-        <View style={styles.categoryIntroCard}>
+        {/* Shop by Category intro + data-driven 2-column grid */}
+        <View style={styles.categorySection}>
           <Text style={styles.sectionTitle}>Shop by Category</Text>
           <Text style={styles.sectionBody}>
             Browse everyday college supplies curated for lecture halls, study
-            sessions, and dorm life. From spiral notebooks and insulated bottles
-            to late-night study snacks and room organizers, everything is
-            grouped for quick campus browsing.
+            sessions, and dorm life. Tap any category below to preview it.
           </Text>
-          <Text style={styles.sectionNote}>
-            Category cards and interactive browsing arrive in the next
-            milestone.
-          </Text>
+
+          <View style={styles.categoryGrid}>
+            {categories.map((category) => (
+              <CategoryCard
+                key={category.id}
+                category={category}
+                onPress={handleCategoryPress}
+              />
+            ))}
+          </View>
         </View>
 
-        {/* Campus quick guide to verify scrolling on smaller phones */}
+        {/* Campus quick guide preserved from Assignment 1 */}
         <View style={styles.infoCard}>
           <Text style={styles.infoTitle}>Campus Browsing Guide</Text>
           <View style={styles.infoRow}>
@@ -161,22 +210,45 @@ const styles = StyleSheet.create({
     color: '#334155',
     marginBottom: 8,
   },
-  searchInput: {
+  searchInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: '#CBD5E1',
     borderRadius: 10,
     paddingHorizontal: 12,
+  },
+  searchInput: {
+    flex: 1,
     paddingVertical: 10,
     fontSize: 15,
     color: '#0F172A',
   },
-  categoryIntroCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+  clearButton: {
+    marginLeft: 8,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clearButtonPressed: {
+    opacity: 0.7,
+  },
+  clearButtonText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  searchPreview: {
+    marginTop: 8,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#1D4ED8',
+  },
+  categorySection: {
     gap: 8,
   },
   sectionTitle: {
@@ -186,14 +258,14 @@ const styles = StyleSheet.create({
   },
   sectionBody: {
     fontSize: 14,
-    lineHeight: 21,
+    lineHeight: 20,
     color: '#475569',
+    marginBottom: 4,
   },
-  sectionNote: {
-    marginTop: 4,
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#1D4ED8',
+  categoryGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
   },
   infoCard: {
     backgroundColor: '#FFFFFF',

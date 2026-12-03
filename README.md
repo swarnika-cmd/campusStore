@@ -25,3 +25,9 @@ A mobile campus-essentials browsing app built with **React Native**, **Expo**, *
 - Added a collegiate navy header with app name, campus badge (`flexDirection: 'row'`), tagline (`"Ready for your next class"`), and campus location text.
 - Added an uncontrolled search `TextInput` with a campus-relevant placeholder.
 - Added a `ScrollView` with the `"Shop by Category"` heading, short introductory text, and a campus browsing guide section.
+
+### Assignment 2 — Interactive Home + Data-Driven Categories (`assignment-2`)
+- Converted the Home search `TextInput` into a controlled input with `useState`, a conditional clear (`✕`) button, and a trimmed `"Searching for: ..."` preview (no filtering yet).
+- Added `src/data/categories.ts` exporting the `Category` type and 4 original campus categories.
+- Created the reusable `src/components/CategoryCard.tsx` component with typed props (`category`, `onPress`), `Pressable`, square `Image`, and accessible labels.
+- Rendered the category grid on Home using `categories.map()` with `flexWrap: 'wrap'` and an `Alert.alert` callback on press.
