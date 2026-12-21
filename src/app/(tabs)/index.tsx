@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -12,11 +12,45 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CategoryCard } from '@/components/CategoryCard';
 import { BottomTabInset } from '@/constants/theme';
-import { categories, type Category } from '@/data/categories';
+import type { Category } from '@/types/category';
+
+import { supabase } from '../../../utils/supabase';
 
 export default function HomeScreen() {
   const router = useRouter();
+  const [categoryList, setCategoryList] = useState<Category[]>([]);
+  const [loading, setLoading] = useState(Boolean(supabase));
+  const [error, setError] = useState(
+    supabase ? '' : 'Supabase is not configured. Check your .env file.'
+  );
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    if (!supabase) {
+      return;
+    }
+
+    let active = true;
+    supabase
+      .from('category')
+      .select('id,name,image')
+      .order('id', { ascending: true })
+      .then(({ data, error: fetchError }) => {
+        if (!active) return;
+        if (fetchError) {
+          setError(fetchError.message);
+        } else {
+          setCategoryList(
+            (data ?? []).map((item) => ({ ...item, id: String(item.id) }))
+          );
+        }
+        setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleCategoryPress = (category: Category) => {
     router.push({
@@ -52,7 +86,7 @@ export default function HomeScreen() {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Controlled search area */}
+        {/* Controlled search area (UI preview only) */}
         <View style={styles.searchSection}>
           <Text style={styles.searchLabel}>Find campus essentials</Text>
 
@@ -88,7 +122,7 @@ export default function HomeScreen() {
           )}
         </View>
 
-        {/* Shop by Category intro + data-driven 2-column grid */}
+        {/* Shop by Category intro + live Supabase 2-column grid */}
         <View style={styles.categorySection}>
           <Text style={styles.sectionTitle}>Shop by Category</Text>
           <Text style={styles.sectionBody}>
@@ -96,15 +130,29 @@ export default function HomeScreen() {
             sessions, and dorm life. Tap any category below to open it.
           </Text>
 
-          <View style={styles.categoryGrid}>
-            {categories.map((category) => (
-              <CategoryCard
-                key={category.id}
-                category={category}
-                onPress={handleCategoryPress}
-              />
-            ))}
-          </View>
+          {loading ? (
+            <View style={styles.stateCard}>
+              <Text style={styles.stateText}>Loading categories...</Text>
+            </View>
+          ) : error ? (
+            <View style={styles.errorCard}>
+              <Text style={styles.errorText}>{error}</Text>
+            </View>
+          ) : categoryList.length === 0 ? (
+            <View style={styles.stateCard}>
+              <Text style={styles.stateText}>No categories available.</Text>
+            </View>
+          ) : (
+            <View style={styles.categoryGrid}>
+              {categoryList.map((category) => (
+                <CategoryCard
+                  key={category.id}
+                  category={category}
+                  onPress={handleCategoryPress}
+                />
+              ))}
+            </View>
+          )}
         </View>
 
         {/* Campus quick guide preserved from Assignment 1 */}
@@ -267,6 +315,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
+  },
+  stateCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  stateText: {
+    fontSize: 14,
+    color: '#475569',
+  },
+  errorCard: {
+    backgroundColor: '#FEF2F2',
+    borderRadius: 14,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  errorText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#B91C1C',
   },
   infoCard: {
     backgroundColor: '#FFFFFF',

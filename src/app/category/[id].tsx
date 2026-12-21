@@ -1,17 +1,90 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Alert, FlatList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ProductCard } from '@/components/ProductCard';
-import { categories } from '@/data/categories';
-import { products, type Product } from '@/data/products';
+import type { Category } from '@/types/category';
+import type { Product } from '@/types/product';
+
+import { supabase } from '../../../utils/supabase';
 
 export default function CategoryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const category = categories.find((item) => item.id === id);
-  const categoryProducts = products.filter(
-    (product) => product.categoryId === id
-  );
+
+  const [category, setCategory] = useState<Category | undefined>();
+  const [categoryProducts, setCategoryProducts] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+
+    async function load() {
+      setLoading(true);
+      setError('');
+      setCategory(undefined);
+      setCategoryProducts([]);
+
+      if (!supabase) {
+        if (!active) return;
+        setError('Supabase is not configured. Check your .env file.');
+        setLoading(false);
+        return;
+      }
+
+      const [categoryResult, productResult] = await Promise.all([
+        supabase
+          .from('category')
+          .select('id,name,image')
+          .eq('id', id)
+          .maybeSingle(),
+        supabase
+          .from('products')
+          .select('id,name,image,category_id,quantity,price')
+          .eq('category_id', id)
+          .order('id', { ascending: true }),
+      ]);
+
+      if (!active) return;
+
+      if (categoryResult.error) {
+        setError(`Category: ${categoryResult.error.message}`);
+      } else if (productResult.error) {
+        setError(`Products: ${productResult.error.message}`);
+      } else {
+        const row = categoryResult.data;
+        setCategory(row ? { ...row, id: String(row.id) } : undefined);
+        setCategoryProducts(
+          (productResult.data ?? []).map((item) => ({
+            ...item,
+            id: String(item.id),
+            category_id: String(item.category_id),
+            price: Number(item.price),
+          }))
+        );
+      }
+
+      setLoading(false);
+    }
+
+    void load();
+
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  // Pad only the UI list with a layout-only empty cell for odd product counts.
+  const gridItems: { key: string; product: Product | null }[] =
+    categoryProducts.map((product) => ({
+      key: `product-${product.id}`,
+      product,
+    }));
+
+  if (gridItems.length % 2 !== 0) {
+    gridItems.push({ key: 'empty-column', product: null });
+  }
 
   const handleAddProduct = (product: Product) => {
     Alert.alert(
@@ -24,9 +97,22 @@ export default function CategoryScreen() {
     <SafeAreaView style={styles.safeArea} edges={['bottom', 'left', 'right']}>
       <Stack.Screen options={{ title: category?.name ?? 'Category' }} />
 
-      {!category ? (
-        <View style={styles.notFoundContainer}>
-          <View style={styles.notFoundCard}>
+      {loading ? (
+        <View style={styles.stateContainer}>
+          <View style={styles.stateCard}>
+            <Text style={styles.stateText}>Loading products...</Text>
+          </View>
+        </View>
+      ) : error ? (
+        <View style={styles.stateContainer}>
+          <View style={styles.errorCard}>
+            <Text style={styles.errorTitle}>Unable to load category</Text>
+            <Text style={styles.bodyText}>{error}</Text>
+          </View>
+        </View>
+      ) : !category ? (
+        <View style={styles.stateContainer}>
+          <View style={styles.stateCard}>
             <Text style={styles.notFoundTitle}>Category not found</Text>
             <Text style={styles.bodyText}>
               No campus category matched ID &quot;{id ?? 'unknown'}&quot;. Use
@@ -36,8 +122,8 @@ export default function CategoryScreen() {
         </View>
       ) : (
         <FlatList
-          data={categoryProducts}
-          keyExtractor={(item) => item.id}
+          data={gridItems}
+          keyExtractor={(item) => item.key}
           numColumns={2}
           contentContainerStyle={styles.listContent}
           columnWrapperStyle={styles.columnWrapper}
@@ -50,7 +136,7 @@ export default function CategoryScreen() {
             </View>
           }
           ListEmptyComponent={
-            <View style={styles.emptyCard}>
+            <View style={styles.stateCard}>
               <Text style={styles.emptyTitle}>No products available yet</Text>
               <Text style={styles.bodyText}>
                 This category is valid, but there are currently zero items
@@ -60,7 +146,9 @@ export default function CategoryScreen() {
           }
           renderItem={({ item }) => (
             <View style={styles.cardWrapper}>
-              <ProductCard product={item} onAdd={handleAddProduct} />
+              {item.product ? (
+                <ProductCard product={item.product} onAdd={handleAddProduct} />
+              ) : null}
             </View>
           )}
         />
@@ -74,16 +162,33 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F4F6FA',
   },
-  notFoundContainer: {
+  stateContainer: {
     padding: 16,
   },
-  notFoundCard: {
+  stateCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 20,
     borderWidth: 1,
     borderColor: '#E2E8F0',
     gap: 10,
+  },
+  stateText: {
+    fontSize: 15,
+    color: '#475569',
+  },
+  errorCard: {
+    backgroundColor: '#FEF2F2',
+    borderRadius: 16,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    gap: 8,
+  },
+  errorTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#B91C1C',
   },
   notFoundTitle: {
     fontSize: 22,
@@ -113,20 +218,12 @@ const styles = StyleSheet.create({
     color: '#475569',
   },
   columnWrapper: {
-    justifyContent: 'space-between',
+    gap: 12,
     marginBottom: 12,
   },
   cardWrapper: {
     flex: 1,
-    maxWidth: '48.5%',
-  },
-  emptyCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    gap: 8,
+    minWidth: 0,
   },
   emptyTitle: {
     fontSize: 18,
