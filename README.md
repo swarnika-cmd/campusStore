@@ -1,124 +1,86 @@
-# CampusStore (`campusstore-mobile`)
+# CampusStore
 
-A mobile campus-essentials browsing app built with **React Native**, **Expo**, **Expo Router**, **TypeScript**, **`StyleSheet`**, and **Supabase / PostgreSQL**.
+A React Native (Expo) app for students to browse and order campus essentials: stationery, snacks, bottles, study and room gear. The catalogue lives in Supabase/PostgreSQL. Orders go through a single database function that checks prices and stock on the server.
 
-## Running the App
+Built with **Expo Router, TypeScript, Supabase (Postgres, Auth, Row Level Security), AsyncStorage, Jest + React Native Testing Library**.
 
-1. Install dependencies:
-   ```powershell
-   npm install
-   ```
-2. Configure environment variables:
-   - Copy `.env.example` to `.env` at the project root:
-     ```env
-     EXPO_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
-     EXPO_PUBLIC_SUPABASE_KEY=your_publishable_key
-     ```
-   - Never commit `.env`, database passwords, or secret/service-role keys.
-3. Start Expo (use `-c` after `.env` changes):
-   ```powershell
-   npx expo start -c
-   ```
-4. Run typecheck and lint:
-   ```powershell
-   npx tsc --noEmit
-   npx expo lint
-   ```
+> Screenshots / demo: _add `docs/screenshots/*.png` and a short screen recording here._
 
-## Milestone Progress
+## Features
 
-### Assignment 1 — Foundation: CampusStore Home (`assignment-1`)
-- Built the static **CampusStore** Home screen in `src/app/index.tsx` using React Native core primitives (`SafeAreaView`, `View`, `Text`, `TextInput`, `ScrollView`, `StyleSheet`).
-- Added a collegiate navy header with app name, campus badge (`flexDirection: 'row'`), tagline (`"Ready for your next class"`), and campus location text.
-- Added an uncontrolled search `TextInput` with a campus-relevant placeholder.
-- Added a `ScrollView` with the `"Shop by Category"` heading, short introductory text, and a campus browsing guide section.
+- **Live catalogue.** Categories and products load from Supabase; a category page fetches its details and products in parallel.
+- **Works offline.** Every catalogue read is network-first with a device cache fallback. With no connection the app shows the last saved catalogue and an "Offline: saved N min ago" banner; pull down to retry.
+- **Search.** Debounced (300 ms) case-insensitive search across all products. `%` and `_` in the query are escaped, and late responses from an older query are discarded so results never appear out of order.
+- **Cart.** Add, increase and decrease from any product card or the Cart tab, capped at 10 per item. The cart is saved on the device and restored on restart. Saved data is validated on load, so a corrupt entry is dropped instead of crashing the app. Totals are computed in paise to avoid floating-point rounding.
+- **Accounts and orders.** Email sign-in with Supabase Auth; the session survives restarts and token refresh pauses while the app is in the background. "My orders" lists only the signed-in user's orders (enforced by RLS, not by the client).
 
-### Assignment 2 — Interactive Home + Data-Driven Categories (`assignment-2`)
-- Converted the Home search `TextInput` into a controlled input with `useState`, a conditional clear (`✕`) button, and a trimmed `"Searching for: ..."` preview (no filtering yet).
-- Added `Category` data and reusable `src/components/CategoryCard.tsx` with typed props (`category`, `onPress`), `Pressable`, square `Image`, and accessible labels.
-- Rendered the category grid on Home with `flexWrap: 'wrap'` and an `Alert.alert` callback on press.
+## How ordering works
 
-### Assignment 3 — Category Navigation (`assignment-3`)
-- Added a root `Stack` navigator in `src/app/_layout.tsx` wrapping the `(tabs)` group (`headerShown: false` on `(tabs)`).
-- Moved `index.tsx` and `explore.tsx` into `src/app/(tabs)/` with `src/app/(tabs)/_layout.tsx` preserving the `Home` and `Explore` native tabs.
-- Created the dynamic route `src/app/category/[id].tsx` using `useLocalSearchParams`, dynamic `Stack.Screen` title, `"Products coming next"` placeholder, and `"Category not found"` fallback for unknown IDs.
-- Updated `HomeScreen` to navigate with `useRouter().push({ pathname: '/category/[id]', params: { id: category.id } })`.
+The app never writes to the order tables. Checkout calls one Postgres function, `place_order(p_items)` in [`database/orders.sql`](database/orders.sql), with only product ids and quantities:
 
-### Assignment 4 — Product Data and Reusable Cards (`assignment-4`)
-- Built the reusable `src/components/ProductCard.tsx` component displaying product image, 2-line name, pack quantity, `₹` price, and an `ADD` `Pressable`.
-- Updated `src/app/category/[id].tsx` to render `ProductCard`s and display a product-specific `Alert` on `ADD` while preserving the `"Category not found"` fallback.
+1. Rejects the call if there is no signed-in user, an empty cart or a quantity outside 1–10.
+2. Reads each **price from `products`**, so a modified client cannot choose its own price.
+3. Decrements stock with a conditional `UPDATE ... WHERE stock >= quantity`. If any line is unavailable or out of stock, the whole order rolls back.
+4. Locks product rows in id order, so two concurrent orders for the same items cannot deadlock.
 
-### Assignment 5 — Complete CampusStore Browsing Experience (`assignment-5`)
-- Refactored `src/app/category/[id].tsx` from `ScrollView + .map()` to a 2-column `FlatList` (`numColumns={2}`, `keyExtractor`, `columnWrapperStyle`, `ListHeaderComponent`, `ListEmptyComponent`).
-- Kept distinct handling for an invalid category route (`/category/999` → `"Category not found"`) versus a valid category with 0 items (`ListEmptyComponent`).
+Order rows are readable only by their owner (`user_id = auth.uid()` policies). Catalogue tables are read-only for clients ([`database/permissions.sql`](database/permissions.sql)).
 
-### Assignment 6 — CampusStore Database Schema (`assignment-6`)
-- Added `database/schema.sql` defining `public.category` and `public.products` with identity primary keys, `NOT NULL`, `UNIQUE`, `CHECK (price >= 0)`, `CHECK (stock >= 0)`, `is_available` default `true`, and `category_id` foreign key (`ON UPDATE CASCADE ON DELETE RESTRICT`).
-- Enabled Row Level Security (`ALTER TABLE ... ENABLE ROW LEVEL SECURITY`) on both tables.
+## Project structure
 
-### Assignment 7 — Seed & Query Campus Catalogue (`assignment-7`)
-- Added `database/seed.sql` with 5 original campus categories and 16 distinct products (including odd-count categories of 3 products), resolving `category_id` via `JOIN` on category names.
-- Added `database/queries.sql` covering `SELECT`, category filtering, `ILIKE` search, `price < 100`, `ORDER BY price ASC`, `JOIN`, `LEFT JOIN` + `COUNT` + `GROUP BY`, and a targeted `UPDATE ... WHERE ... RETURNING`.
-
-### Assignment 8 — Secure Data API & Postman Verification (`assignment-8`)
-- Added `database/permissions.sql` revoking broad privileges, granting `SELECT` only on `public.category` and `public.products` to `anon` and `authenticated`, and creating `SELECT` RLS policies (`USING (true)` on `category`, `USING (is_available = true)` on `products`).
-
-### Assignment 9 — Connect Expo & Live Home Categories (`assignment-9`)
-- Installed `@supabase/supabase-js`, added `.env.example`, ignored `.env` in `.gitignore`, and created `utils/supabase.ts` reading `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY`.
-- Added `src/types/category.ts` and updated `HomeScreen` (`src/app/(tabs)/index.tsx`) to fetch categories from Supabase with `useEffect`, active cleanup guard, ID string normalization, and loading/error/empty states.
-
-### Assignment 10 — Live Product Catalogue (`assignment-10`)
-- Added `src/types/product.ts` (`category_id`, numeric `price`) and updated `ProductCard.tsx`.
-- Updated `src/app/category/[id].tsx` to fetch category details (`maybeSingle`) and server-filtered products (`eq('category_id', id)`) concurrently via `Promise.all`, with stale-response cleanup, distinct loading/error/not-found/empty states, and a layout-only empty grid cell (`key: 'empty-column'`) for odd product counts.
-- Removed local `src/data/` mock arrays so all categories and products come from Supabase.
-
-## Architecture & Documentation
-
-### Data & Navigation Flow
-1. `utils/supabase.ts` initializes the read-only Supabase client from `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY` (or `null` when missing).
-2. Root `Stack` (`src/app/_layout.tsx`) wraps `(tabs)` (`headerShown: false`).
-3. `HomeScreen` (`src/app/(tabs)/index.tsx`) fetches `category` rows from Supabase, normalizes `id` to `string`, and navigates via `router.push({ pathname: '/category/[id]', params: { id: category.id } })`.
-4. `CategoryScreen` (`src/app/category/[id].tsx`) fetches `category` (`maybeSingle`) and `products` (`eq('category_id', id)`) concurrently with `Promise.all` and renders a 2-column `FlatList` of `ProductCard`s.
-
-### Database Relationship & Security Model
-- **One-to-Many:** One `public.category` row has many `public.products` rows via `products.category_id -> category.id` (`ON UPDATE CASCADE ON DELETE RESTRICT`).
-- **Security:** `anon` and `authenticated` roles have `SELECT` grant only (no `INSERT`, `UPDATE`, or `DELETE`), RLS is enabled on both tables, and the mobile app uses only the `EXPO_PUBLIC_SUPABASE_KEY` publishable key.
-
-### Folder Tree
 ```text
-campusstore-mobile/
-  database/
-    schema.sql
-    seed.sql
-    queries.sql
-    permissions.sql
-  utils/
-    supabase.ts
-  src/
-    app/
-      _layout.tsx
-      (tabs)/
-        _layout.tsx
-        index.tsx
-        explore.tsx
-      category/
-        [id].tsx
-    components/
-      CategoryCard.tsx
-      ProductCard.tsx
-    types/
-      category.ts
-      product.ts
-  .env.example
-  .gitignore
-  README.md
+src/
+  app/                    Expo Router screens
+    (tabs)/index.tsx      Home: categories, search, offline banner
+    (tabs)/cart.tsx       Cart and checkout
+    category/[id].tsx     Products in a category
+    sign-in.tsx           Sign in / create account (modal)
+    orders.tsx            My orders
+  auth/auth-context.tsx   Session state + app-lifecycle token refresh
+  cart/cart-reducer.ts    Pure cart logic (tested)
+  cart/cart-context.tsx   Cart provider with AsyncStorage persistence
+  lib/cache.ts            Network-first loader with device cache fallback
+  lib/catalog.ts          Catalogue queries and row mapping
+  lib/orders.ts           place_order RPC and order history
+  components/             ProductCard, CategoryCard, OfflineBanner, ...
+database/
+  schema.sql  seed.sql  permissions.sql  orders.sql  queries.sql
 ```
 
-### Known Limitations & Test Scenarios
-- **Image URLs:** Initial seed images use temporary `placehold.co` raster PNG placeholders (`.../png`) for reliable native `Image` rendering; external image hosts depend on network availability.
-- **Test scenarios:**
-  - Missing `.env` shows a clear Supabase configuration error without crashing.
-  - Home loads live categories from Supabase; search preview/clear button and tabs work as before.
-  - Populated categories (including 3-item odd-count categories) render equal-width 2-column cards without stretching the last card.
-  - Valid empty category renders `ListEmptyComponent`; unknown ID (`/category/999`) renders `"Category not found"`.
-  - `ADD` shows a product-specific placeholder `Alert` with no cart state.
+## Running locally
+
+1. `npm install`
+2. Create a Supabase project and run, in the SQL editor, `database/schema.sql`, `seed.sql`, `permissions.sql`, then `orders.sql`.
+3. Copy `.env.example` to `.env` and fill in the project URL and **publishable** key. Never commit `.env` or a service-role key.
+4. `npx expo start -c`, then open in Expo Go or an emulator.
+
+Without a `.env`, every screen shows a clear "Supabase is not configured" message instead of crashing.
+
+## Quality checks
+
+```bash
+npm run typecheck   # tsc --noEmit
+npx expo lint
+npm test            # Jest + React Native Testing Library
+```
+
+GitHub Actions runs all three on every push and pull request.
+
+The tests cover cart logic (limits, removal, totals, restoring and validating saved carts), the offline cache fallback, search escaping, row mapping, the order payload (it must not contain prices), the debounce hook and the product card's add/stepper states.
+
+## Android build
+
+`eas.json` has a `preview` profile that builds an installable APK:
+
+```bash
+npx eas-cli build --platform android --profile preview
+```
+
+## Known limitations
+
+- Seed images are `placehold.co` placeholders and need a network connection.
+- There is no payment step; an order is a confirmed reservation of stock.
+- Search reads from the network only and is not cached for offline use.
+
+## Background
+
+CampusStore started as a structured React Native course project covering the browsing UI and the read-only Supabase catalogue. I then extended it with search, the cart, offline caching, authentication, server-side ordering, tests and CI.
