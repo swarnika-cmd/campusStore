@@ -4,10 +4,22 @@ import type { Product } from '@/types/product';
 
 type ProductCardProps = {
   product: Product;
+  // how many of this product are already in the cart
+  quantity: number;
   onAdd: (product: Product) => void;
+  onIncrement: (productId: string) => void;
+  onDecrement: (productId: string) => void;
+  maxQuantity?: number;
 };
 
-export function ProductCard({ product, onAdd }: ProductCardProps) {
+export function ProductCard({
+  product,
+  quantity,
+  onAdd,
+  onIncrement,
+  onDecrement,
+  maxQuantity = Infinity,
+}: ProductCardProps) {
   return (
     <View style={styles.card}>
       <View style={styles.imageContainer}>
@@ -29,17 +41,46 @@ export function ProductCard({ product, onAdd }: ProductCardProps) {
 
       <View style={styles.footer}>
         <Text style={styles.price}>₹{product.price}</Text>
-        <Pressable
-          style={({ pressed }) => [
-            styles.addButton,
-            pressed && styles.addButtonPressed,
-          ]}
-          onPress={() => onAdd(product)}
-          accessibilityRole="button"
-          accessibilityLabel={`Add ${product.name}`}
-        >
-          <Text style={styles.addButtonText}>ADD</Text>
-        </Pressable>
+        {quantity === 0 ? (
+          <Pressable
+            style={({ pressed }) => [
+              styles.addButton,
+              pressed && styles.addButtonPressed,
+            ]}
+            onPress={() => onAdd(product)}
+            accessibilityRole="button"
+            accessibilityLabel={`Add ${product.name}`}
+          >
+            <Text style={styles.addButtonText}>ADD</Text>
+          </Pressable>
+        ) : (
+          <View style={styles.stepper}>
+            <Pressable
+              style={styles.stepperButton}
+              onPress={() => onDecrement(product.id)}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove one ${product.name}`}
+            >
+              <Text style={styles.stepperText}>−</Text>
+            </Pressable>
+            <Text style={styles.stepperCount} accessibilityLabel={`${quantity} in cart`}>
+              {quantity}
+            </Text>
+            <Pressable
+              style={[
+                styles.stepperButton,
+                quantity >= maxQuantity && styles.stepperButtonDisabled,
+              ]}
+              onPress={() => onIncrement(product.id)}
+              disabled={quantity >= maxQuantity}
+              accessibilityRole="button"
+              accessibilityLabel={`Add one more ${product.name}`}
+              accessibilityState={{ disabled: quantity >= maxQuantity }}
+            >
+              <Text style={styles.stepperText}>+</Text>
+            </Pressable>
+          </View>
+        )}
       </View>
     </View>
   );
@@ -98,6 +139,31 @@ const styles = StyleSheet.create({
   },
   addButtonPressed: {
     opacity: 0.75,
+  },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#13294B',
+    borderRadius: 8,
+  },
+  stepperButton: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  stepperButtonDisabled: {
+    opacity: 0.4,
+  },
+  stepperText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  stepperCount: {
+    minWidth: 16,
+    textAlign: 'center',
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   addButtonText: {
     fontSize: 12,

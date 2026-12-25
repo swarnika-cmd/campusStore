@@ -1,79 +1,62 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Alert, FlatList, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ProductCard } from '@/components/ProductCard';
-import type { Category } from '@/types/category';
+import { CartProductCard } from '@/components/CartProductCard';
+import { OfflineBanner } from '@/components/OfflineBanner';
+import type { Loaded } from '@/lib/cache';
+import { fetchCategoryPage, type CategoryPage } from '@/lib/catalog';
 import type { Product } from '@/types/product';
-
-import { supabase } from '../../../utils/supabase';
 
 export default function CategoryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
 
-  const [category, setCategory] = useState<Category | undefined>();
-  const [categoryProducts, setCategoryProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  // Results are tagged with the id they belong to, so navigating to another
+  // category shows "loading" until its own data arrives.
+  const [loaded, setLoaded] = useState<{ id: string; result: Loaded<CategoryPage> } | null>(null);
+  const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const categoryId = String(id);
+  const current = loaded?.id === categoryId ? loaded.result : null;
+  const error = failed?.id === categoryId ? failed.message : '';
+  const loading = !current && !error;
+  const page = current?.data ?? null;
+  const offlineSince = current?.fromCache ? current.savedAt : null;
+
+  const load = useCallback(
+    (isActive: () => boolean = () => true) =>
+      fetchCategoryPage(categoryId)
+        .then((result) => {
+          if (!isActive()) return;
+          setLoaded({ id: categoryId, result });
+          setFailed(null);
+        })
+        .catch((e) => {
+          if (isActive()) {
+            setFailed({ id: categoryId, message: e instanceof Error ? e.message : String(e) });
+          }
+        }),
+    [categoryId]
+  );
 
   useEffect(() => {
     let active = true;
-
-    async function load() {
-      setLoading(true);
-      setError('');
-      setCategory(undefined);
-      setCategoryProducts([]);
-
-      if (!supabase) {
-        if (!active) return;
-        setError('Supabase is not configured. Check your .env file.');
-        setLoading(false);
-        return;
-      }
-
-      const [categoryResult, productResult] = await Promise.all([
-        supabase
-          .from('category')
-          .select('id,name,image')
-          .eq('id', id)
-          .maybeSingle(),
-        supabase
-          .from('products')
-          .select('id,name,image,category_id,quantity,price')
-          .eq('category_id', id)
-          .order('id', { ascending: true }),
-      ]);
-
-      if (!active) return;
-
-      if (categoryResult.error) {
-        setError(`Category: ${categoryResult.error.message}`);
-      } else if (productResult.error) {
-        setError(`Products: ${productResult.error.message}`);
-      } else {
-        const row = categoryResult.data;
-        setCategory(row ? { ...row, id: String(row.id) } : undefined);
-        setCategoryProducts(
-          (productResult.data ?? []).map((item) => ({
-            ...item,
-            id: String(item.id),
-            category_id: String(item.category_id),
-            price: Number(item.price),
-          }))
-        );
-      }
-
-      setLoading(false);
-    }
-
-    void load();
-
+    load(() => active);
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [load]);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  };
+
+  const category = page?.category ?? undefined;
+  const categoryProducts = page?.products ?? [];
 
   // Pad only the UI list with a layout-only empty cell for odd product counts.
   const gridItems: { key: string; product: Product | null }[] =
@@ -85,13 +68,6 @@ export default function CategoryScreen() {
   if (gridItems.length % 2 !== 0) {
     gridItems.push({ key: 'empty-column', product: null });
   }
-
-  const handleAddProduct = (product: Product) => {
-    Alert.alert(
-      'Cart Coming Soon',
-      `${product.name} (₹${product.price}) selected. Cart functionality is coming in a future update.`
-    );
-  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['bottom', 'left', 'right']}>
@@ -126,9 +102,13 @@ export default function CategoryScreen() {
           keyExtractor={(item) => item.key}
           numColumns={2}
           contentContainerStyle={styles.listContent}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          }
           columnWrapperStyle={styles.columnWrapper}
           ListHeaderComponent={
             <View style={styles.headerBlock}>
+              {offlineSince !== null && <OfflineBanner savedAt={offlineSince} />}
               <Text style={styles.title}>{category.name}</Text>
               <Text style={styles.countText}>
                 {categoryProducts.length} campus essentials available
@@ -147,7 +127,7 @@ export default function CategoryScreen() {
           renderItem={({ item }) => (
             <View style={styles.cardWrapper}>
               {item.product ? (
-                <ProductCard product={item.product} onAdd={handleAddProduct} />
+                <CartProductCard product={item.product} />
               ) : null}
             </View>
           )}

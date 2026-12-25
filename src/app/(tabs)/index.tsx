@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,47 +11,82 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CartProductCard } from '@/components/CartProductCard';
 import { CategoryCard } from '@/components/CategoryCard';
+import { OfflineBanner } from '@/components/OfflineBanner';
 import { BottomTabInset } from '@/constants/theme';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import type { Loaded } from '@/lib/cache';
+import { fetchCategories, searchProducts, SEARCH_LIMIT } from '@/lib/catalog';
 import type { Category } from '@/types/category';
+import type { Product } from '@/types/product';
 
-import { supabase } from '../../../utils/supabase';
+type SearchResult =
+  | { term: string; status: 'done'; results: Product[] }
+  | { term: string; status: 'error'; message: string };
+
+const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function HomeScreen() {
   const router = useRouter();
   const [categoryList, setCategoryList] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(Boolean(supabase));
-  const [error, setError] = useState(
-    supabase ? '' : 'Supabase is not configured. Check your .env file.'
-  );
+  const [offlineSince, setOfflineSince] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedQuery = useDebouncedValue(searchQuery.trim(), 300);
+  // The latest finished search. It is "loading" whenever its term lags the
+  // debounced query, so no state has to be reset synchronously in an effect.
+  const [lastSearch, setLastSearch] = useState<SearchResult | null>(null);
+  const search =
+    lastSearch && lastSearch.term === debouncedQuery ? lastSearch : { status: 'loading' as const };
+
+  const applyCategories = useCallback((result: Loaded<Category[]>) => {
+    setCategoryList(result.data);
+    setOfflineSince(result.fromCache ? result.savedAt : null);
+    setError('');
+  }, []);
 
   useEffect(() => {
-    if (!supabase) {
-      return;
-    }
-
     let active = true;
-    supabase
-      .from('category')
-      .select('id,name,image')
-      .order('id', { ascending: true })
-      .then(({ data, error: fetchError }) => {
-        if (!active) return;
-        if (fetchError) {
-          setError(fetchError.message);
-        } else {
-          setCategoryList(
-            (data ?? []).map((item) => ({ ...item, id: String(item.id) }))
-          );
-        }
-        setLoading(false);
-      });
-
+    fetchCategories()
+      .then((result) => active && applyCategories(result))
+      .catch((e) => active && setError(errorMessage(e)))
+      .finally(() => active && setLoading(false));
     return () => {
       active = false;
     };
-  }, []);
+  }, [applyCategories]);
+
+  // One request per pause in typing; `active` drops responses that arrive
+  // after a newer query has started, so results never flash out of order.
+  useEffect(() => {
+    if (!debouncedQuery) return;
+    let active = true;
+    searchProducts(debouncedQuery)
+      .then((results) => {
+        if (active) setLastSearch({ term: debouncedQuery, status: 'done', results });
+      })
+      .catch((e) => {
+        if (active) setLastSearch({ term: debouncedQuery, status: 'error', message: errorMessage(e) });
+      });
+    return () => {
+      active = false;
+    };
+  }, [debouncedQuery]);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      applyCategories(await fetchCategories());
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const handleCategoryPress = (category: Category) => {
     router.push({
@@ -85,8 +121,11 @@ export default function HomeScreen() {
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        {/* Controlled search area (UI preview only) */}
+        {offlineSince !== null && <OfflineBanner savedAt={offlineSince} />}
+
+        {/* Product search across all categories */}
         <View style={styles.searchSection}>
           <Text style={styles.searchLabel}>Find campus essentials</Text>
 
@@ -115,12 +154,40 @@ export default function HomeScreen() {
             )}
           </View>
 
-          {searchQuery.trim().length > 0 && (
-            <Text style={styles.searchPreview}>
-              Searching for: {searchQuery}
-            </Text>
-          )}
         </View>
+
+        {searchQuery.trim().length > 0 && (
+          <View style={styles.categorySection}>
+            {search.status === 'loading' || searchQuery.trim() !== debouncedQuery ? (
+              <Text style={styles.searchPreview}>Searching…</Text>
+            ) : search.status === 'error' ? (
+              <View style={styles.errorCard}>
+                <Text style={styles.errorText}>Search failed: {search.message}</Text>
+              </View>
+            ) : search.results.length === 0 ? (
+              <View style={styles.stateCard}>
+                <Text style={styles.stateText}>
+                  No products match &quot;{search.term}&quot;.
+                </Text>
+              </View>
+            ) : (
+              <>
+                <Text style={styles.sectionTitle}>
+                  {search.results.length === SEARCH_LIMIT
+                    ? `Top ${SEARCH_LIMIT} results`
+                    : `${search.results.length} result${search.results.length === 1 ? '' : 's'}`}
+                </Text>
+                <View style={styles.categoryGrid}>
+                  {search.results.map((product) => (
+                    <View key={product.id} style={styles.resultCell}>
+                      <CartProductCard product={product} />
+                    </View>
+                  ))}
+                </View>
+              </>
+            )}
+          </View>
+        )}
 
         {/* Shop by Category intro + live Supabase 2-column grid */}
         <View style={styles.categorySection}>
@@ -296,6 +363,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: '#1D4ED8',
+  },
+  resultCell: {
+    width: '48%',
+    marginBottom: 12,
   },
   categorySection: {
     gap: 8,
